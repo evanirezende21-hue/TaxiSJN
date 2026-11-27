@@ -200,7 +200,7 @@
 </head>
 <body>
 
-  <!-- LOGIN / CADASTRO (SOMENTE GOOGLE) -->
+  <!-- LOGIN / CADASTRO (100% GOOGLE) -->
   <div id="auth-screen" class="screen active">
     <div class="auth-card">
       <h2 style="color: #ffc107; margin-bottom: 16px;">TaxiSJN</h2>
@@ -213,12 +213,12 @@
 
       <div id="form-container">
         <div class="form-group" id="group-phone">
-          <label>Seu WhatsApp / Telemóvel (para contato na corrida)</label>
+          <label>Telemóvel / WhatsApp (para contato do taxista)</label>
           <input type="tel" id="user-phone" placeholder="Ex: (32) 99999-9999" />
         </div>
 
         <div class="form-group" id="group-plate" style="display: none;">
-          <label>Placa do Veículo (obrigatório no 1º acesso)</label>
+          <label>Placa do Táxi (obrigatório no 1º acesso)</label>
           <input type="text" id="user-plate" placeholder="Ex: ABC-1234" />
         </div>
 
@@ -234,7 +234,7 @@
         </div>
 
         <div class="form-group" id="group-admin-pass" style="display: none; text-align: center; color: #ffc107; font-size: 13px;">
-          Entre abaixo com a conta Google autorizada de administrador.
+          Entre com a conta Google autorizada de administrador.
         </div>
 
         <button class="btn-google" onclick="entrarComGoogle()">
@@ -269,14 +269,14 @@
         <button class="btn-cancel-dest" onclick="cancelarDestino()">❌ Limpar / Refazer Destino</button>
       </div>
 
-      <div class="info-text" id="instruction-text">👉 Ou toque no mapa para marcar o destino (toque num taxista para escolher).</div>
+      <div class="info-text" id="instruction-text">👉 Ou toque no mapa para marcar o destino (toque num táxi para escolher).</div>
       <div id="status-box" style="display: none; font-size: 15px; font-weight: bold; color: #d35400; margin-bottom: 10px;"></div>
       
       <div id="ride-details" style="display: none;">
         <div class="driver-select-box">
-          <label for="preferred-driver-select">🚖 Taxista (toque no mapa ou escolha abaixo):</label>
+          <label for="preferred-driver-select">🚕 Taxista (toque no mapa ou escolha abaixo):</label>
           <select id="preferred-driver-select" onchange="onSelectPreferredDriver(this.value)">
-            <option value="">Qualquer taxista disponível</option>
+            <option value="">Qualquer táxi disponível</option>
           </select>
         </div>
 
@@ -315,13 +315,13 @@
     </div>
 
     <div class="bottom-card" id="driver-requests-container" style="display: none; max-height: 280px; overflow-y: auto;">
-      <strong style="font-size: 16px; color: #333; margin-bottom: 8px; display: block;">🚖 Corridas Pendentes Disponíveis:</strong>
+      <strong style="font-size: 16px; color: #333; margin-bottom: 8px; display: block;">🚕 Corridas Pendentes Disponíveis:</strong>
       <div id="driver-requests-list"></div>
     </div>
 
     <div class="bottom-card" id="driver-pickup-card" style="display: none;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-        <div style="color: #d35400; font-weight: bold;">🚖 A caminho do Passageiro</div>
+        <div style="color: #d35400; font-weight: bold;">🚕 A caminho do Passageiro</div>
         <span class="price-tag" id="driver-pickup-ride-price" style="font-size: 20px;">R$ 0,00</span>
       </div>
       <div class="info-text" id="driver-pickup-passenger-info"><b>Passageiro:</b> --</div>
@@ -367,7 +367,7 @@
     </div>
 
     <div style="margin-bottom: 16px;">
-      <h3 style="color: #ffc107; font-size: 18px; margin-bottom: 4px;">TaxiSJN Motoristas Cadastrados</h3>
+      <h3 style="color: #ffc107; font-size: 18px; margin-bottom: 4px;">TaxiSJN Taxistas Cadastrados</h3>
       <p style="color: #aaa; font-size: 13px;">Gerencie o saldo de taxas e permissões dos taxistas.</p>
     </div>
 
@@ -441,6 +441,7 @@
     let dRouteLayerGroup = null;
     let driverFirstCenter = false;
     let previousDriverPos = null;
+    let currentDriverBearing = 0;
 
     let passengerSatLayer, passengerStreetLayer, passengerIsSat = true;
     let driverSatLayer, driverStreetLayer, driverIsSat = true;
@@ -491,6 +492,24 @@
       const brng = Math.atan2(y, x) * 180 / Math.PI;
 
       return (brng + 360) % 360;
+    }
+
+    function calcularCentroCameraAdiante(pos, bearingDeg, distanciaMetros = 120) {
+      const R = 6378137;
+      const brng = bearingDeg * Math.PI / 180;
+      const lat1 = pos[0] * Math.PI / 180;
+      const lon1 = pos[1] * Math.PI / 180;
+
+      const lat2 = Math.asin(
+        Math.sin(lat1) * Math.cos(distanciaMetros / R) +
+        Math.cos(lat1) * Math.sin(distanciaMetros / R) * Math.cos(brng)
+      );
+      const lon2 = lon1 + Math.atan2(
+        Math.sin(brng) * Math.sin(distanciaMetros / R) * Math.cos(lat1),
+        Math.cos(distanciaMetros / R) - Math.sin(lat1) * Math.sin(lat2)
+      );
+
+      return [lat2 * 180 / Math.PI, lon2 * 180 / Math.PI];
     }
 
     function calcularDistanciaKmSimples(p1, p2) {
@@ -726,6 +745,9 @@
         }
 
         currentRole = savedRole;
+        if (currentRole === 'passageiro' && !savedPhone) {
+          return;
+        }
         if (currentRole === 'motorista' && !savedPlate) {
           return;
         }
@@ -734,13 +756,13 @@
           await garantirRegistroInicialBloqueado(savedName, savedPlate);
         }
 
-        entrarNoAppComDados(savedName, savedPhone || user.email, savedPlate, savedIconStyle);
+        entrarNoAppComDados(savedName, savedPhone, savedPlate, savedIconStyle);
       }
     });
 
     async function entrarComGoogle() {
-      let plateInput = document.getElementById('user-plate').value.trim();
       let phoneInput = document.getElementById('user-phone').value.trim();
+      let plateInput = document.getElementById('user-plate').value.trim();
       let iconInput = document.getElementById('user-icon-choice').value;
       localStorage.setItem('taxisjn_role', currentRole);
 
@@ -764,20 +786,21 @@
         const userData = snap.val() || {};
 
         if (currentRole === 'passageiro') {
-          const telFinal = phoneInput || userData.telefone || user.phoneNumber || '';
+          const telFinal = phoneInput || userData.telefone || localStorage.getItem('taxisjn_phone') || '';
           if (!telFinal) {
-            alert('Por favor, informe seu número de WhatsApp / Telemóvel acima antes de entrar.');
-            await auth.signOut();
+            alert('Passageiro: Por favor, digite seu Telemóvel / WhatsApp antes de entrar.');
             return;
           }
-          localStorage.setItem('taxisjn_phone', telFinal);
-          localStorage.setItem('taxisjn_name', user.displayName || 'Passageiro');
           await userRef.update({
             nome: user.displayName || 'Passageiro',
             email: user.email,
             telefone: telFinal,
             role: 'passageiro'
           });
+          localStorage.setItem('taxisjn_name', user.displayName || 'Passageiro');
+          localStorage.setItem('taxisjn_phone', telFinal);
+          entrarNoAppComDados(user.displayName || 'Passageiro', telFinal, '', 'taxi');
+          return;
         }
 
         if (currentRole === 'motorista') {
@@ -796,14 +819,14 @@
             });
             await garantirRegistroInicialBloqueado(nomeFinal, plateInput);
           } else {
-            alert('Taxista: Por favor, digite a Placa do seu veículo para concluir o cadastro.');
-            await auth.signOut();
+            alert('Taxista: Por favor, digite a Placa do seu táxi para concluir o cadastro.');
             return;
           }
 
+          localStorage.setItem('taxisjn_name', user.displayName || 'Taxista');
           localStorage.setItem('taxisjn_plate', plateInput);
           localStorage.setItem('taxisjn_icon_style', iconInput);
-          localStorage.setItem('taxisjn_name', user.displayName || 'Taxista');
+          entrarNoAppComDados(user.displayName || 'Taxista', '', plateInput, iconInput);
         }
 
       } catch (error) {
@@ -1108,7 +1131,7 @@
               if (infoEl && !destino) {
                 infoEl.innerText = selectedDriverPlate
                   ? `⭐ Taxista ${nomeMotorista} (${placaVeiculo}) selecionado! Agora marque o destino.`
-                  : `👉 Ou toque no mapa para marcar o destino (toque num taxista para escolher).`;
+                  : `👉 Ou toque no mapa para marcar o destino (toque num táxi para escolher).`;
               }
             });
 
@@ -1139,7 +1162,7 @@
         }
 
         const listaOrdenada = Object.values(activePlatesMap).sort((a, b) => a.distKm - b.distKm);
-        selectEl.innerHTML = `<option value="">Qualquer taxista disponível (${listaOrdenada.length} online)</option>`;
+        selectEl.innerHTML = `<option value="">Qualquer táxi disponível (${listaOrdenada.length} online)</option>`;
         listaOrdenada.forEach(item => {
           const opt = document.createElement('option');
           opt.value = item.placa;
@@ -1268,7 +1291,7 @@
         statusBox.style.display = 'block';
         statusBox.innerText = placaEscolhida
           ? `⏳ Chamando taxista (${placaEscolhida})...`
-          : "⏳ Procurando taxista próximo...";
+          : "⏳ Procurando táxi próximo...";
 
         escutarStatusCorridaPassageiro(activeRideId);
       }).catch((error) => {
@@ -1294,7 +1317,7 @@
         if (ride.status === 'aceita') {
           statusBox.style.display = 'block';
           statusBox.innerHTML = `
-            🚖 <b style="color: #d35400;">Taxista a caminho!</b><br>
+            🚕 <b style="color: #d35400;">Taxista a caminho!</b><br>
             <b>Motorista:</b> ${ride.motoristaNome}<br>
             <b>Placa:</b> ${ride.motoristaPlaca}<br>
             <div style="font-size: 18px; color: #2e7d32; margin-top: 6px;"><b>Valor da Corrida: R$ ${valorFormatado},00</b></div>
@@ -1380,7 +1403,7 @@
             document.getElementById('passenger-search-box').style.display = 'flex';
             document.getElementById('cancel-dest-container').style.display = 'none';
             document.getElementById('instruction-text').style.display = 'block';
-            document.getElementById('instruction-text').innerText = '👉 Ou toque no mapa para marcar o destino (toque num taxista para escolher).';
+            document.getElementById('instruction-text').innerText = '👉 Ou toque no mapa para marcar o destino (toque num táxi para escolher).';
             document.getElementById('destination-input').value = '';
             document.getElementById('btn-request').disabled = false;
             atualizarTextoBotaoChamar();
@@ -1482,17 +1505,410 @@
           const lat = position.coords.latitude;
           const lng = position.coords.longitude;
           const heading = position.coords.heading;
-          driverPos = [lat, lng];
-          
-          let bearingCalculado = 0;
+          const speed = position.coords.speed;
+          const novaPos = [lat, lng];
 
-          if (heading !== null && !isNaN(heading) && heading !== undefined) {
-            bearingCalculado = heading;
-          } else if (previousDriverPos) {
-            const dist = L.latLng(driverPos).distanceTo(L.latLng(previousDriverPos));
-            if (dist > 1) {
-              bearingCalculado = calcularAnguloMovimento(previousDriverPos, driverPos);
+          const distMetros = previousDriverPos ? L.latLng(novaPos).distanceTo(L.latLng(previousDriverPos)) : 0;
+          const emMovimento = (speed !== null && !isNaN(speed)) ? speed > 1.4 : distMetros > 4;
+
+          if (emMovimento) {
+            if (heading !== null && !isNaN(heading) && heading !== undefined) {
+              currentDriverBearing = heading;
+            } else if (previousDriverPos && distMetros > 4) {
+              currentDriverBearing = calcularAnguloMovimento(previousDriverPos, novaPos);
+            }
+            previousDriverPos = novaPos;
+          } else if (!previousDriverPos) {
+            previousDriverPos = novaPos;
+          }
+
+          driverPos = novaPos;
+
+          const mapBearing = (360 - currentDriverBearing) % 360;
+          if (driverMap && typeof driverMap.setBearing === 'function') {
+            driverMap.setBearing(mapBearing);
+          }
+
+          const centroCamera = calcularCentroCameraAdiante(driverPos, currentDriverBearing, 120);
+
+          if (!driverFirstCenter) {
+            driverMap.setView(centroCamera, 17);
+            driverFirstCenter = true;
+          } else {
+            driverMap.panTo(centroCamera, { animate: true, duration: 0.85, easeLinearity: 0.5 });
+          }
+
+          dSelfMarker.setLatLng(driverPos);
+
+          if (currentUser && currentUser.plate) {
+            const plateKey = currentUser.plate.replace(/\s+/g, '_');
+            const locRef = db.ref('taxisjn_motoristas_loc/' + plateKey);
+
+            if (isDriverBlocked) {
+              locRef.remove();
+            } else {
+              locRef.onDisconnect().remove();
+              locRef.set({
+                lat: lat,
+                lng: lng,
+                nome: currentUser.name,
+                placa: currentUser.plate,
+                iconeVeiculo: currentUser.iconStyle,
+                heading: currentDriverBearing,
+                timestamp: Date.now()
+              });
             }
           }
 
-          if (driver
+          if (pendingRide) {
+            if (pendingRide.status === 'aceita') {
+              desenharRotaDinamicaMotorista(driverPos, [pendingRide.origemLat, pendingRide.origemLng], false);
+            } else if (pendingRide.status === 'em_andamento') {
+              desenharRotaDinamicaMotorista(driverPos, [pendingRide.destinoLat, pendingRide.destinoLng], true);
+            }
+          }
+        }, (error) => {
+          console.warn("GPS taxista erro:", error);
+        }, { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 });
+      }
+
+      verificarStatusMotorista();
+      escutarCorridasParaMotorista();
+      escutarPassageirosNoMapaMotorista();
+    }
+
+    function escutarPassageirosNoMapaMotorista() {
+      db.ref('taxisjn_passageiros_loc').on('value', (snapshot) => {
+        const passengers = snapshot.val() || {};
+        const now = Date.now();
+
+        Object.keys(passengerMarkersOnDriverMap).forEach(key => {
+          if (!passengers[key]) {
+            driverMap.removeLayer(passengerMarkersOnDriverMap[key]);
+            delete passengerMarkersOnDriverMap[key];
+          }
+        });
+
+        Object.keys(passengers).forEach(key => {
+          const p = passengers[key];
+          if (now - (p.timestamp || 0) < 120000) {
+            const nomePassageiro = p.nome || 'Passageiro';
+            if (passengerMarkersOnDriverMap[key]) {
+              passengerMarkersOnDriverMap[key].setLatLng([p.lat, p.lng]);
+              passengerMarkersOnDriverMap[key].setTooltipContent(nomePassageiro);
+            } else {
+              const marker = L.marker([p.lat, p.lng], { icon: greenIcon }).addTo(driverMap);
+              marker.bindTooltip(nomePassageiro, { permanent: true, direction: 'top', className: 'map-name-tooltip', offset: [0, -35] }).openTooltip();
+              passengerMarkersOnDriverMap[key] = marker;
+            }
+          } else {
+            if (passengerMarkersOnDriverMap[key]) {
+              driverMap.removeLayer(passengerMarkersOnDriverMap[key]);
+              delete passengerMarkersOnDriverMap[key];
+            }
+          }
+        });
+      });
+    }
+
+    function verificarStatusMotorista() {
+      if (!currentUser || !currentUser.plate) return;
+      const plateKey = currentUser.plate.replace(/\s+/g, '_');
+      driverStatusRef = db.ref('taxisjn_motoristas/' + plateKey);
+      driverStatusRef.on('value', (snapshot) => {
+        const data = snapshot.val() || {};
+        isDriverBlocked = data.bloqueado === true;
+        const saldoDevido = data.saldoDevedor || 0;
+
+        const badgeTaxas = document.getElementById('driver-taxas-badge');
+        if (badgeTaxas) {
+          badgeTaxas.innerText = `Taxas devidas: R$ ${saldoDevido.toFixed(2).replace('.', ',')}`;
+          badgeTaxas.style.color = saldoDevido > 0 ? '#ff5252' : '#69f0ae';
+        }
+
+        const emptyBox = document.getElementById('driver-empty-box');
+        const reqContainer = document.getElementById('driver-requests-container');
+        const pickupCard = document.getElementById('driver-pickup-card');
+        const activeCard = document.getElementById('driver-active-card');
+        const blockedCard = document.getElementById('driver-blocked-card');
+
+        if (isDriverBlocked) {
+          db.ref('taxisjn_motoristas_loc/' + plateKey).remove();
+
+          emptyBox.style.display = 'none';
+          reqContainer.style.display = 'none';
+          pickupCard.style.display = 'none';
+          activeCard.style.display = 'none';
+          blockedCard.style.display = 'block';
+          document.getElementById('driver-blocked-text').innerText = `Sua conta está aguardando liberação ou foi suspensa pelo administrador. Entre em contato para liberar seu acesso.`;
+          limparRotaMotorista();
+        } else {
+          blockedCard.style.display = 'none';
+          if (!activeRideId) {
+            emptyBox.style.display = 'block';
+          }
+        }
+      });
+    }
+
+    function escutarCorridasParaMotorista() {
+      db.ref('taxisjn_corridas').on('value', (snapshot) => {
+        const rides = snapshot.val() || {};
+        atualizarPainelEListaMotorista(rides);
+      });
+    }
+
+    async function atualizarPainelEListaMotorista(rides) {
+      const emptyBox = document.getElementById('driver-empty-box');
+      const reqContainer = document.getElementById('driver-requests-container');
+      const reqList = document.getElementById('driver-requests-list');
+      const pickupCard = document.getElementById('driver-pickup-card');
+      const activeCard = document.getElementById('driver-active-card');
+
+      if (isDriverBlocked) {
+        emptyBox.style.display = 'none';
+        reqContainer.style.display = 'none';
+        pickupCard.style.display = 'none';
+        activeCard.style.display = 'none';
+        limparRotaMotorista();
+        return;
+      }
+
+      let pendingRidesList = [];
+      let activeForMe = null;
+
+      Object.keys(rides).forEach(id => {
+        const r = rides[id];
+        if (r.status === 'pendente') {
+          if (!r.motoristaAlvoPlaca || r.motoristaAlvoPlaca === currentUser.plate) {
+            pendingRidesList.push({ id, ...r });
+          }
+        }
+        if ((r.status === 'aceita' || r.status === 'em_andamento') && r.motoristaPlaca === currentUser.plate) {
+          activeForMe = { id, ...r };
+        }
+      });
+
+      if (activeForMe) {
+        activeRideId = activeForMe.id;
+        currentRideStatus = activeForMe.status;
+        pendingRide = activeForMe;
+
+        emptyBox.style.display = 'none';
+        reqContainer.style.display = 'none';
+        if (pendingRideRoutesGroup) {
+          driverMap.removeLayer(pendingRideRoutesGroup);
+          pendingRideRoutesGroup = null;
+        }
+
+        const valFormatado = Math.round(activeForMe.valor || 0);
+
+        if (activeForMe.status === 'aceita') {
+          pickupCard.style.display = 'block';
+          activeCard.style.display = 'none';
+          document.getElementById('driver-pickup-ride-price').innerText = `R$ ${valFormatado},00`;
+          document.getElementById('driver-pickup-passenger-info').innerHTML = `<b>Passageiro:</b> ${activeForMe.passageiroNome} (${activeForMe.passageiroTel || 'Sem tel'})`;
+          desenharRotaDinamicaMotorista(driverPos, [activeForMe.origemLat, activeForMe.origemLng], false);
+        } else if (activeForMe.status === 'em_andamento') {
+          pickupCard.style.display = 'none';
+          activeCard.style.display = 'block';
+          document.getElementById('driver-active-ride-price').innerText = `R$ ${valFormatado},00`;
+          document.getElementById('driver-active-passenger-info').innerHTML = `<b>Passageiro:</b> ${activeForMe.passageiroNome} (${activeForMe.passageiroTel || 'Sem tel'})`;
+          desenharRotaDinamicaMotorista(driverPos, [activeForMe.destinoLat, activeForMe.destinoLng], true);
+        }
+
+      } else {
+        activeRideId = null;
+        pendingRide = null;
+        currentRideStatus = null;
+        pickupCard.style.display = 'none';
+        activeCard.style.display = 'none';
+
+        if (pendingRidesList.length > 0) {
+          emptyBox.style.display = 'none';
+          reqContainer.style.display = 'block';
+
+          reqList.innerHTML = '';
+          
+          if (!pendingRideRoutesGroup) {
+            pendingRideRoutesGroup = L.layerGroup().addTo(driverMap);
+          }
+          pendingRideRoutesGroup.clearLayers();
+
+          for (const ride of pendingRidesList) {
+            const valFormatado = Math.round(ride.valor || 0);
+            const distStr = ride.distancia ? `${ride.distancia.toFixed(1)} km` : '';
+            const isDirecionada = ride.motoristaAlvoPlaca === currentUser.plate;
+
+            L.marker([ride.origemLat, ride.origemLng], { icon: greenIcon }).addTo(pendingRideRoutesGroup)
+              .bindTooltip(`Origem: ${ride.passageiroNome}`, { direction: 'top', className: 'map-name-tooltip' });
+            
+            L.marker([ride.destinoLat, ride.destinoLng], { icon: redIcon }).addTo(pendingRideRoutesGroup)
+              .bindTooltip(`Destino: ${ride.passageiroNome}`, { direction: 'top', className: 'map-name-tooltip' });
+
+            try {
+              const url = `https://router.project-osrm.org/route/v1/driving/${ride.origemLng},${ride.origemLat};${ride.destinoLng},${ride.destinoLat}?overview=full&geometries=geojson`;
+              const res = await fetch(url);
+              const data = await res.json();
+              if (data.routes && data.routes.length > 0) {
+                const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+                L.polyline(coords, { color: '#ffc107', weight: 5, opacity: 0.85, dashArray: '8, 8' }).addTo(pendingRideRoutesGroup);
+              }
+            } catch (e) {
+              L.polyline([[ride.origemLat, ride.origemLng], [ride.destinoLat, ride.destinoLng]], { color: '#ffc107', weight: 4, opacity: 0.7 }).addTo(pendingRideRoutesGroup);
+            }
+
+            const item = document.createElement('div');
+            item.className = isDirecionada ? 'ride-item-card exclusive-target' : 'ride-item-card';
+            item.innerHTML = `
+              ${isDirecionada ? '<div style="font-size: 11px; font-weight: bold; color: #e65100; margin-bottom: 4px;">⭐ CHAMADA DIRETA PARA VOCÊ</div>' : ''}
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <strong>${ride.passageiroNome}</strong>
+                <span class="price-tag" style="font-size: 20px;">R$ ${valFormatado},00</span>
+              </div>
+              <div style="font-size: 13px; color: #555; margin-bottom: 8px;">
+                📞 ${ride.passageiroTel || 'Sem telefone'}<br>
+                📏 Distância: ${distStr}
+              </div>
+              <button class="btn-primary" style="margin-top: 0; padding: 10px;" onclick="confirmarAceiteCorridaEspecifica('${ride.id}')">ACEITAR CORRIDA</button>
+            `;
+            reqList.appendChild(item);
+          }
+
+          if (lastNotifiedRideId !== pendingRidesList[0].id) {
+            lastNotifiedRideId = pendingRidesList[0].id;
+            alertarMotoristaComSom();
+          }
+
+        } else {
+          emptyBox.style.display = 'block';
+          reqContainer.style.display = 'none';
+          if (pendingRideRoutesGroup) {
+            pendingRideRoutesGroup.clearLayers();
+          }
+          limparRotaMotorista();
+        }
+      }
+    }
+
+    async function desenharRotaDinamicaMotorista(posAtualMotorista, pontoAlvo, isDestinoFinal) {
+      if (!driverMap) return;
+
+      if (pendingRideRoutesGroup) {
+        pendingRideRoutesGroup.clearLayers();
+      }
+
+      if (dOrigMarker) driverMap.removeLayer(dOrigMarker);
+      dOrigMarker = L.marker(pontoAlvo, { icon: isDestinoFinal ? redIcon : greenIcon }).addTo(driverMap);
+
+      if (!dRouteLayerGroup) {
+        dRouteLayerGroup = L.layerGroup().addTo(driverMap);
+      }
+      dRouteLayerGroup.clearLayers();
+
+      let coords = [posAtualMotorista, pontoAlvo];
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${posAtualMotorista[1]},${posAtualMotorista[0]};${pontoAlvo[1]},${pontoAlvo[0]}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.routes && data.routes.length > 0) {
+          coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+        }
+      } catch (e) {
+        console.warn("OSRM falhou na atualização de rota dinâmica");
+      }
+
+      const corLinha = isDestinoFinal ? '#ffc107' : '#27ae60';
+      const line = L.polyline(coords, { color: corLinha, weight: 6, opacity: 0.85, dashArray: '10, 10' });
+      dRouteLayerGroup.addLayer(line);
+    }
+
+    function limparRotaMotorista() {
+      if (dOrigMarker) { driverMap.removeLayer(dOrigMarker); dOrigMarker = null; }
+      if (dDestMarker) { driverMap.removeLayer(dDestMarker); dDestMarker = null; }
+      if (dRouteLayerGroup) { dRouteLayerGroup.clearLayers(); }
+    }
+
+    function confirmarAceiteCorridaEspecifica(rideId) {
+      if (isDriverBlocked) {
+        alert("Sua conta está suspensa ou aguardando liberação pelo administrador.");
+        return;
+      }
+
+      db.ref('taxisjn_corridas/' + rideId).once('value').then(snap => {
+        const ride = snap.val();
+        if (!ride || ride.status !== 'pendente') {
+          alert("Esta corrida já foi aceita por outro taxista.");
+          return;
+        }
+        if (ride.motoristaAlvoPlaca && ride.motoristaAlvoPlaca !== currentUser.plate) {
+          alert("Esta corrida foi solicitada diretamente para outro taxista.");
+          return;
+        }
+
+        db.ref('taxisjn_corridas/' + rideId).update({
+          status: 'aceita',
+          motoristaNome: currentUser.name,
+          motoristaPlaca: currentUser.plate
+        }).then(() => {
+          activeRideId = rideId;
+          if (pendingRideRoutesGroup) {
+            pendingRideRoutesGroup.clearLayers();
+          }
+          document.getElementById('driver-requests-container').style.display = 'none';
+          document.getElementById('driver-pickup-card').style.display = 'block';
+        }).catch(err => {
+          console.error("Erro ao aceitar corrida:", err);
+          alert("Erro ao aceitar corrida. Tente novamente.");
+        });
+      });
+    }
+
+    function iniciarViagemComPassageiro() {
+      if (!activeRideId) return;
+      db.ref('taxisjn_corridas/' + activeRideId).update({
+        status: 'em_andamento'
+      }).then(() => {
+        document.getElementById('driver-pickup-card').style.display = 'none';
+        document.getElementById('driver-active-card').style.display = 'block';
+      });
+    }
+
+    function finalizarCorrida() {
+      if (!activeRideId) return;
+      const rideId = activeRideId;
+
+      db.ref('taxisjn_corridas/' + rideId).update({
+        status: 'concluida'
+      }).then(() => {
+        const plateKey = currentUser.plate.replace(/\s+/g, '_');
+        const driverRef = db.ref('taxisjn_motoristas/' + plateKey);
+        driverRef.once('value').then(snap => {
+          const data = snap.val() || { nome: currentUser.name, placa: currentUser.plate, saldoDevedor: 0 };
+          const novoSaldo = (data.saldoDevedor || 0) + 0.50;
+          driverRef.update({
+            nome: currentUser.name,
+            placa: currentUser.plate,
+            saldoDevedor: novoSaldo
+          });
+        });
+
+        activeRideId = null;
+        pendingRide = null;
+        currentRideStatus = null;
+        limparRotaMotorista();
+
+        document.getElementById('driver-active-card').style.display = 'none';
+        document.getElementById('driver-pickup-card').style.display = 'none';
+
+        db.ref('taxisjn_corridas').once('value').then(snapshot => {
+          const rides = snapshot.val() || {};
+          atualizarPainelEListaMotorista(rides);
+        });
+
+        alert("Corrida concluída com sucesso! Taxa de R$ 0,50 adicionada ao seu saldo.");
+      });
+    }
+  </script>
+</body>
+</html>
